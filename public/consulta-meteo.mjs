@@ -1,4 +1,4 @@
-import {readWeatherIndex,readWeatherDetail,mergeWeatherRecords,weatherIndexUrl,weatherSourceId} from './avisos-meteorologicos-api.mjs';
+import {readWeatherIndex,readWeatherDetail,mergeWeatherRecords,weatherIndexUrl,weatherSourceId} from './avisos-meteorologicos-api.mjs?v=2';
 
 const minute=60000,cacheKey='peru-al-dia.senamhi.meteo.v1';
 const sourceItem=item=>item.sourceId===weatherSourceId;

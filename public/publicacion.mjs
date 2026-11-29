@@ -19,3 +19,28 @@ export function editionAsset(path, page = location.href) {
 export function publicAddress(page = globalThis.location?.href) {
   return page && new URL(page).origin === brand ? brand+'/' : publisher;
 }
+
+// A reconnect or an explicit check can arrive before an earlier download
+// settles. Share the current request, then check once using the fresh URL.
+export function editionReader(read) {
+  let pending=null, recheck=false;
+  return function load(force=false) {
+    if (pending) {
+      if (force) recheck=true;
+      return pending;
+    }
+    pending=Promise.resolve().then(async () => {
+      try {
+        await read(force);
+        while (recheck) {
+          recheck=false;
+          await read(true);
+        }
+      } finally {
+        recheck=false;
+        pending=null;
+      }
+    });
+    return pending;
+  };
+}

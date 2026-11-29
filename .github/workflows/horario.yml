@@ -3,7 +3,19 @@ on:
   schedule:
     - cron: '4-59/10 * * * *'
   workflow_dispatch:
+    inputs:
+      relevo:
+        description: Envío automático del temporizador de GitHub
+        type: boolean
+        default: false
+      recuperacion:
+        description: Segundo intento tras un fallo de publicación
+        type: boolean
+        default: false
 permissions: {}
+concurrency:
+  group: peru-al-dia-horario
+  cancel-in-progress: false
 jobs:
   edicion:
     if: github.repository == 'Jccv26/atlas-el-nino-peru' && github.ref == 'refs/heads/main'
@@ -12,6 +24,37 @@ jobs:
       pages: write
       id-token: write
     uses: ./.github/workflows/atlas.yml
+    with:
+      relevo_automatico: ${{ github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]' && inputs.relevo == true }}
     secrets:
       ATLAS_STATE_KEY: ${{ secrets.ATLAS_STATE_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+  siguiente:
+    needs: edicion
+    if: >-
+      ${{ !cancelled() && github.repository == 'Jccv26/atlas-el-nino-peru' &&
+          github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+          vars.ATLAS_RELEVO == 'activo' &&
+          (needs.edicion.result == 'success' ||
+           (needs.edicion.result == 'failure' && !inputs.recuperacion)) }}
+    environment: reloj-de-edicion
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Solicitar el próximo corte después de la espera de GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RECUPERACION: ${{ needs.edicion.result == 'failure' }}
+        run: |
+          set -euo pipefail
+          minutos=$(gh api "repos/$GITHUB_REPOSITORY/environments/reloj-de-edicion" \
+            --jq '[.protection_rules[] | select(.type == "wait_timer") | .wait_timer] | first // 0')
+          if [[ "$minutos" != 8 ]]; then
+            echo "::error::El entorno reloj-de-edicion debe tener una espera de 8 minutos."
+            exit 1
+          fi
+          gh workflow run horario.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f relevo=true -f recuperacion="$RECUPERACION"

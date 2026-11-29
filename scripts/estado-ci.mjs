@@ -185,7 +185,11 @@ export function publicationFor(previous, updatedAt, env=process.env) {
   const current=Date.parse(updatedAt);
   const valid=run=>/^\d+$/.test(run?.runId) && Number.isFinite(Date.parse(run?.at)) && Date.parse(run.at)<=current;
   const publication={event,runId};
-  const fresh=event==='schedule' && env.GITHUB_RUN_ATTEMPT==='1';
+  const firstAttempt=env.GITHUB_RUN_ATTEMPT==='1';
+  const relay=firstAttempt && event==='workflow_dispatch' && env.GITHUB_ACTOR==='github-actions[bot]' &&
+    env.ATLAS_RELEVO_AUTOMATICO==='true';
+  if (relay) publication.automaticTrigger='relevo';
+  const fresh=firstAttempt && (event==='schedule' || relay);
   const scheduled=fresh?{at:updatedAt,runId}:previous?.lastScheduled;
   if (!valid(scheduled)) return publication;
   publication.lastScheduled=scheduled;

@@ -201,7 +201,8 @@ export function explorer({node,link,dialog,recordDialog,dateTime,showRecord,onPl
     latestPanel=panel;scopeArea=area;scopeRegion=region;scopeCatalog=index;
     const verified=!readFailed && activeSchedule(panel,now);
     const stamp=panel?.updatedAt;
-    $("editionLine").textContent=stamp?"Edición del "+dateTime(stamp)+" · hora de Perú"+(readFailed?" · pendiente de reconexión":now-Date.parse(stamp)>30*60000?" · actualización demorada":""):"Consultando la última edición…";
+    $("editionLine").textContent=stamp?"Edición del "+dateTime(stamp)+" · hora de Perú"+(readFailed?" · pendiente de reconexión":now-Date.parse(stamp)>30*60000?" · actualización demorada":""):
+      readFailed?"No se pudo cargar la edición. Reintentaremos al recuperar la conexión o en la próxima consulta.":"Consultando la última edición…";
     for(const b of document.querySelectorAll("[data-view]")) {
       b.setAttribute("aria-pressed",String(b.dataset.view===view));
       if(b.dataset.view==="ahora")b.textContent=verified?"Ahora":"Último corte";

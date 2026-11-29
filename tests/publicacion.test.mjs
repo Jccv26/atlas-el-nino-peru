@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {editionAsset,publicAddress} from '../public/publicacion.mjs';
+import {editionAsset,editionReader,publicAddress} from '../public/publicacion.mjs';
 
 const brand = 'https://perualdia.github.io/?region=Piura';
 const pilot = 'https://jccv26.github.io/atlas-el-nino-peru/';
@@ -18,4 +18,30 @@ test('los recursos de una edición no pueden apuntar a otro origen o repositorio
   for (const path of ['https://example.com/pista','//example.org/audio','../otro-proyecto/voz.wav']) {
     assert.throws(()=>editionAsset(path,brand));
   }
+});
+
+test('al reconectar durante una descarga se solicita la edición fresca una sola vez y en orden', async () => {
+  const requests=[];
+  let finish;
+  const load=editionReader(force => {
+    requests.push(force);
+    return new Promise(resolve => {finish=resolve;});
+  });
+  const first=load();
+  await Promise.resolve();
+  assert.deepEqual(requests,[false]);
+  assert.equal(load(),first);
+  assert.equal(load(true),first);
+  assert.equal(load(true),first);
+  assert.deepEqual(requests,[false]);
+  finish();
+  await Promise.resolve();
+  assert.deepEqual(requests,[false,true]);
+  finish();
+  await first;
+  const next=load();
+  await Promise.resolve();
+  assert.deepEqual(requests,[false,true,false]);
+  finish();
+  await next;
 });

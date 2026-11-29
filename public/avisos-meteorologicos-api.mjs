@@ -44,7 +44,19 @@ function dailyCoverage(map,notice,index) {
   const start=peruvianDate(map?.date+' a las '+map?.startHour),end=peruvianDate(map?.date+' a las '+map?.endHour);
   requireValue(start && end && start<=end && start>=notice.validFrom && end<=notice.validUntil);
   const date=dayInLima(start), year=notice.year, number=index+1;
-  requireValue(map.mapNumber===number && map.wmsParameters?.viewparams==='qry:'+notice.number+'_'+number+'_'+year);
+  const expected='qry:'+notice.number+'_'+number+'_'+year;
+  requireValue(map.mapNumber===number);
+  // Old details carry the selection in the WMS parameters. The newer
+  // PMTiles viewer carries the same official selection in its WFS download.
+  if(map.wmsParameters!=null)requireValue(map.wmsParameters.viewparams===expected);
+  if(map.downloads?.geojson!=null) {
+    const download=new URL(map.downloads.geojson);
+    const query=download.searchParams;
+    requireValue(download.origin==='https://idesep.senamhi.gob.pe' && !download.username && !download.password &&
+      download.pathname==='/geoserver/g_aviso/ows' && query.get('service')==='WFS' &&
+      query.get('request')==='GetFeature' && query.get('typeName')==='g_aviso:view_aviso' &&
+      query.getAll('viewparams').length===1 && query.get('viewparams')===expected);
+  } else requireValue(map.wmsParameters?.viewparams===expected);
   threshold(map.level);
   requireValue(Array.isArray(map.departments) && map.departments.length && map.departments.length<=departments.length);
   const provincesByRegion={},seen=new Set();

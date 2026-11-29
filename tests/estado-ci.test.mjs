@@ -4,6 +4,7 @@ import {mkdtemp,mkdir,readFile,writeFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {mergePanorama,mirrorPublic,publicationFor,regionalBudgetCents,bulletinGrantsPerSlot} from '../scripts/estado-ci.mjs';
+import {publicationIssues} from '../scripts/verificar-publico.mjs';
 import {refreshRadar,materialize,radarIndex} from '../lib/radar-ahora.mjs';
 
 import {parseTemperatureSeries} from '../lib/temperatura.mjs';
@@ -109,5 +110,29 @@ test('solo dos corridas automáticas distintas cercanas dejan constancia de cont
   for(const [budget,grants] of [[0,0],[6,0],[22.31,0],[22.32,1],[35,1],[44.63,1],[44.64,2],[60,2],[80,2]]) {
     assert.equal(bulletinGrantsPerSlot(budget),grants);
     assert.ok(grants*2232+regionalBudgetCents(budget)<=Math.min(6000,Math.round(budget*100)));
+  }
+});
+
+test('un relevo del bot cuenta como ejecución automática sin cambiar el evento real',()=>{
+  const env={GITHUB_ACTIONS:'true', GITHUB_EVENT_NAME:'workflow_dispatch', GITHUB_ACTOR:'github-actions[bot]',
+    GITHUB_RUN_ATTEMPT:'1', GITHUB_RUN_ID:'2', ATLAS_RELEVO_AUTOMATICO:'true'};
+  const start=publicationFor(null,iso(at),{...env,GITHUB_RUN_ID:'1',GITHUB_EVENT_NAME:'schedule'});
+  const relay=publicationFor(start,later,env);
+  assert.equal(relay.event,'workflow_dispatch');
+  assert.equal(relay.automaticTrigger,'relevo');
+  assert.deepEqual(relay.priorScheduled,start.lastScheduled);
+  assert.deepEqual(relay.lastScheduled,{runId:'2',at:later});
+  assert.deepEqual(publicationIssues(relay,Date.parse(later)),[]);
+
+  for (const change of [{GITHUB_ACTOR:'Jccv26'}, {ATLAS_RELEVO_AUTOMATICO:'false'},
+    {ATLAS_RELEVO_AUTOMATICO:undefined}, {GITHUB_RUN_ATTEMPT:'2'}, {GITHUB_EVENT_NAME:'push'}]) {
+    const other=publicationFor(start,later,{...env,...change});
+    assert.equal(other.automaticTrigger,undefined);
+    assert.deepEqual(other.lastScheduled,start.lastScheduled);
+    assert.deepEqual(publicationIssues(other,Date.parse(later)),[]);
+  }
+  for (const change of [{event:'push'}, {automaticTrigger:'manual'}, {lastScheduled:null},
+    {lastScheduled:{runId:'9',at:later}}, {lastScheduled:{runId:'2',at:iso(at)}}]) {
+    assert.ok(publicationIssues({...relay,...change},Date.parse(later)).length);
   }
 });

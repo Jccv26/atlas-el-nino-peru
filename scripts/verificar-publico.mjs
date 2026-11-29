@@ -191,19 +191,26 @@ function checkImpacts(data,issues) {
     checkPrivacy(e,["title","summary","district","locality","corroboratedClaim"],"impacto",issues);
   }
 }
+export function publicationIssues(publication, asOf) {
+  const {event,runId,lastScheduled,priorScheduled,automaticTrigger} = publication;
+  const issues=[];
+  if (automaticTrigger!==undefined && (automaticTrigger!=='relevo' || event!=='workflow_dispatch' ||
+      lastScheduled?.runId!==runId || Date.parse(lastScheduled?.at)!==asOf))
+    issues.push('panorama · relevo automático sin una ejecución y fecha coincidentes');
+  if (priorScheduled && (!lastScheduled || !/^\d+$/.test(priorScheduled.runId) || lastScheduled.runId===priorScheduled.runId ||
+      !isTimestamp(priorScheduled.at) || Date.parse(priorScheduled.at)>=Date.parse(lastScheduled.at)))
+    issues.push('panorama · secuencia de ejecución por horario inválida');
+  if (!['push','workflow_dispatch','schedule','rerun'].includes(event) || !/^\d+$/.test(runId) ||
+      (lastScheduled && (!/^\d+$/.test(lastScheduled.runId) || !isTimestamp(lastScheduled.at) || Date.parse(lastScheduled.at)>asOf)))
+    issues.push('panorama · historial de actualización incoherente');
+  return issues;
+}
 function checkSnapshot(p, files, issues, notes) {
   if (!p || typeof p!=='object' || ![1,2].includes(p.schemaVersion) || !isTimestamp(p.updatedAt) || !Array.isArray(p.sources) || !p.sources.length || !Array.isArray(p.items)) {
     issues.push('panorama · estructura, fuentes o fecha de actualización inválidas'); return;
   }
   const asOf = Date.parse(p.updatedAt);
-  if (p.publication) {
-    const {event,runId,lastScheduled,priorScheduled} = p.publication;
-    if(priorScheduled && (!lastScheduled || !/^\d+$/.test(priorScheduled.runId) || lastScheduled.runId===priorScheduled.runId ||
-      !isTimestamp(priorScheduled.at) || Date.parse(priorScheduled.at)>=Date.parse(lastScheduled.at)))issues.push('panorama · secuencia de ejecución por horario inválida');
-    if (!['push','workflow_dispatch','schedule','rerun'].includes(event) || !/^\d+$/.test(runId) ||
-        (lastScheduled && (!/^\d+$/.test(lastScheduled.runId) || !isTimestamp(lastScheduled.at) || Date.parse(lastScheduled.at)>asOf)))
-      issues.push('panorama · historial de actualización incoherente');
-  }
+  if (p.publication) issues.push(...publicationIssues(p.publication,asOf));
   if (asOf>Date.now()+5*60000) issues.push('panorama · actualización futura');
   if (Date.now()-asOf>2*3600000) notes.push('El panorama tiene más de dos horas. Consultar su hora de corte.');
   privateKeys(p,'panorama',issues);

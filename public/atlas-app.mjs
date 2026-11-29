@@ -1,11 +1,11 @@
 import {mostrarHistoria} from "./historia-comparada.mjs";
-import {explorer} from "./explorar.mjs?v=10";
+import {explorer} from "./explorar.mjs?v=11";
 import {applyVerifiedPressLocations} from "./ubicacion-prensa.mjs";
 import {initialLayer,combinedLabels,regionalOverview} from "./capa-todo.mjs?v=2";
 import {hydrologyIndexUrl} from "./avisos-hidrologicos-api.mjs";
 import {riverReader,withRiverReading} from "./consulta-rios.mjs";
 import {weatherIndexUrl} from "./avisos-meteorologicos-api.mjs";
-import {meteorologicalReader,withMeteorologicalReading} from "./consulta-meteo.mjs";
+import {meteorologicalReader,withMeteorologicalReading} from "./consulta-meteo.mjs?v=2";
 import {isRiverNotice,stationReading,riverValidity} from "./estacion-hidrologica.mjs";
 import {signalDates} from "./resumen-territorial.mjs?v=2";
 import {loadTerritories,normalizePlace,noticeCovers,regionTitle} from "./territorios.mjs?v=4";
@@ -14,7 +14,7 @@ import {recordDates,recordSources} from "./ficha-aviso.mjs";
 import {visualPanel} from "./material-visual.mjs";
 import {avisoKey,resolveAviso} from "./enlaces-aviso.mjs";
 import { createMap, mapCities } from "./atlas-map.mjs?v=12";
-import {editionAsset} from "./publicacion.mjs";
+import {editionAsset,editionReader} from "./publicacion.mjs?v=2";
 import {renderRegionalPress} from "./prensa-regional.mjs?v=3";
 import {portStatusPanel} from "./puertos.mjs";
 import { layerRecords, noticeForRegionDay } from "./avisos-mapa.mjs?v=4";
@@ -111,7 +111,6 @@ let panel = null,
   oceanTime = null,
   oceanProduct = "",
   oceanSource = null,
-  editionInFlight = null,
   editionReadFailed = false,
   audio = null,
   speaking = false;
@@ -1743,10 +1742,12 @@ function renderSources() {
   const state = $("publicationStatus");
   if (state) state.hidden = !provenance || !Object.prototype.hasOwnProperty.call(triggers, provenance.event);
   if (state && !state.hidden) {
-    state.textContent = "Esta edición se inició por " + triggers[provenance.event] +
+    const trigger=provenance.event==="workflow_dispatch" && provenance.automaticTrigger==="relevo"
+      ? "el relevo automático de GitHub" : triggers[provenance.event];
+    state.textContent = "Esta edición se inició por " + trigger +
       ". " + (provenance.lastScheduled?.at
-        ? "Última consulta iniciada por horario el " + dateTime(provenance.lastScheduled.at) + "."
-        : "La primera consulta por horario está pendiente de verificación.");
+        ? "Última consulta iniciada automáticamente el " + dateTime(provenance.lastScheduled.at) + "."
+        : "La primera consulta automática está pendiente de verificación.");
   }
   const sources =
     panel?.sources ||
@@ -2049,12 +2050,7 @@ $("listen").onclick = async () => {
   play.click();
 };
 $("infoDialog").addEventListener("close", stopAudio);
-function load(forceCheck = false) {
-  editionInFlight ??= readEdition(forceCheck).finally(() => {
-    editionInFlight = null;
-  });
-  return editionInFlight;
-}
+const load = editionReader(readEdition);
 async function readEdition(forceCheck) {
   const paths = location.hostname.endsWith(".github.io")
     ? ["./data/panorama.json"]
@@ -2074,7 +2070,7 @@ async function readEdition(forceCheck) {
       if (
         !Array.isArray(data.items) ||
         !Array.isArray(data.sources) ||
-        !data.updatedAt
+        !Number.isFinite(Date.parse(data.updatedAt))
       )
         continue;
       if(panel && Date.parse(data.updatedAt)<Date.parse(panel.updatedAt)) continue;
@@ -2087,6 +2083,7 @@ async function readEdition(forceCheck) {
       renderSources();
       renderItems();
       syncLayer();
+      refreshOpenOfficial();
       void openSharedNotice();
       // Rendering the notices above the press moves the initial HTML fragment.
       if(initialPressAnchor)requestAnimationFrame(()=>{
@@ -2101,6 +2098,7 @@ async function readEdition(forceCheck) {
   editionReadFailed=true;
   if (panel) {showEditionTime(true);syncLayer();renderItems();}
   else {
+    syncLayer();
     $("snapshotTime").textContent =
       "No se pudo consultar el registro. Fuentes oficiales disponibles abajo.";
     renderSources();
@@ -2138,21 +2136,21 @@ $("checkEdition").onclick=async e=>{
   finally{b.disabled=false;b.textContent="Comprobar última edición";}
 };
 let lastRefresh = 0;
-function refreshPage() {
-  if (document.hidden || Date.now() - lastRefresh < 60000) return;
+function refreshPage(forceCheck=false) {
+  if (document.hidden || (!forceCheck && Date.now() - lastRefresh < 60000)) return;
   lastRefresh = Date.now();
-  void load();
+  void load(forceCheck);
   void loadWeekly();
   void map?.refreshOcean?.();
 }
 refreshPage();
 setInterval(refreshPage, 5 * 60 * 1000);
 setInterval(()=>{if(!document.hidden && panel){showEditionTime(editionReadFailed);syncLayer();}},60000);
-document.addEventListener("visibilitychange", refreshPage);
+document.addEventListener("visibilitychange", () => refreshPage());
+window.addEventListener("pageshow", e => { if (e.persisted) refreshPage(true); });
 window.addEventListener("online", () => {
   if(catalogFailed)readCatalog();
-  lastRefresh = 0;
-  refreshPage();
+  refreshPage(true);
 });
 const navLinks = [...document.querySelectorAll(".mast nav a")];
 function activeSection() {

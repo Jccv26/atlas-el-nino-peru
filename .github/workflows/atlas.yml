@@ -5,6 +5,10 @@ on:
     paths-ignore:
       - '.github/workflows/**'
   workflow_call:
+    inputs:
+      relevo_automatico:
+        type: boolean
+        default: false
     secrets:
       ATLAS_STATE_KEY:
         required: false
@@ -96,6 +100,7 @@ jobs:
         run: node scripts/estado-ci.mjs
         env:
           ATLAS_GIT_TOKEN: ${{ github.token }}
+          ATLAS_RELEVO_AUTOMATICO: ${{ inputs.relevo_automatico == true }}
           ATLAS_STATE_KEY: ${{ secrets.ATLAS_STATE_KEY }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           OPENAI_BULLETIN_BUDGET_USD: '60'

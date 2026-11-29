@@ -53,6 +53,26 @@ test('descarta detalles cruzados, cobertura incompleta y fechas fuera de la edic
   assert.throws(()=>readWeatherIndex(index(),Date.parse('2026-11-30')));
 });
 
+test('el visor nuevo identifica cada mapa diario por la selección WFS del GeoJSON de SENAMHI',()=>{
+  const [notice]=readWeatherIndex(index(),now);
+  const value=detail(),maps=value.data.weatherWarning.maps;
+  for(const map of maps) {
+    const selection=map.wmsParameters.viewparams;
+    delete map.wmsParameters;
+    map.downloads={geojson:'https://idesep.senamhi.gob.pe/geoserver/g_aviso/ows?service=WFS&request=GetFeature&typeName=g_aviso:view_aviso&viewparams='+selection};
+  }
+  assert.deepEqual(readWeatherDetail(value,notice,now),records()[0]);
+  const url=maps[0].downloads.geojson;
+  for(const invalid of [url.replace('idesep.senamhi.gob.pe','otro.example'),url.replace('486_1','486_2'),
+    url.replace('486_1','490_1'),url.replace('2026','2025'),url+'&viewparams=qry:486_2_2026']) {
+    maps[0].downloads.geojson=invalid;
+    assert.throws(()=>readWeatherDetail(value,notice,now));
+  }
+  maps[0].downloads.geojson=url;
+  maps[0].wmsParameters={viewparams:'qry:485_1_2026'};
+  assert.throws(()=>readWeatherDetail(value,notice,now));
+});
+
 test('un aviso válido conserva precisión anterior y el índice no borra avisos activos desconocidos',()=>{
   const [record]=records(),old={...record,districtLevels:{'200101':['AMARILLO']},coverageUrls:[...record.coverageUrls,'https://www.senamhi.gob.pe/?p=aviso-meteorologico']};
   assert.deepEqual(mergeWeatherRecords([record],[old],now)[0].districtLevels,old.districtLevels);
